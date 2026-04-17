@@ -1,0 +1,290 @@
+
+<style>
+* { box-sizing: border-box; }
+#wrap { background: #0a0a0a; border: 1px solid #2a2a2a; border-radius: 12px; padding: 16px; }
+#controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 0 0 10px; }
+#controls span { font-size: 12px; color: #555; }
+#controls button { font-size: 12px; padding: 5px 14px; cursor: pointer; border-radius: 6px; border: 0.5px solid #2a2a2a; background: #141414; color: #888; transition: all 0.15s; }
+#controls button.active { background: #2a1a06; color: #EF9F27; border-color: #3d2608; font-weight: 500; }
+#controls button:hover:not(.active) { background: #1a1a1a; color: #aaa; }
+#stats { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; margin-bottom: 14px; }
+.sc { background: #111; border: 0.5px solid #222; border-radius: 8px; padding: 10px 14px; }
+.sc .lbl { font-size: 11px; color: #555; margin-bottom: 4px; letter-spacing: 0.03em; }
+.sc .val { font-size: 18px; font-weight: 500; color: #e0e0e0; }
+#mapwrap { position: relative; }
+#tooltip { position: absolute; background: #111; border: 0.5px solid #2a2a2a; border-radius: 8px; padding: 10px 14px; font-size: 12px; pointer-events: none; display: none; z-index: 10; min-width: 190px; }
+.t-name { font-weight: 500; font-size: 13px; color: #e0e0e0; margin-bottom: 6px; }
+.t-row { display: flex; justify-content: space-between; gap: 16px; color: #555; margin: 2px 0; }
+.t-val { color: #ccc; font-weight: 500; }
+#legend { display: flex; align-items: center; gap: 6px; padding: 8px 0 0; flex-wrap: wrap; }
+#legend span { font-size: 11px; color: #555; }
+svg path { transition: opacity 0.15s; cursor: pointer; }
+svg path:hover { opacity: 0.6; }
+</style>
+
+<div id="wrap">
+  <div style="font-size:13px;font-weight:500;color:#666;margin-bottom:12px;letter-spacing:0.05em;">ผู้ประกันตนและสถานประกอบการ — รายจังหวัด ปี 2568</div>
+
+  <div id="controls">
+    <span>แสดง:</span>
+    <button class="active" onclick="setMode('insured',this)">ผู้ประกันตนรวม</button>
+    <button onclick="setMode('m33',this)">มาตรา 33</button>
+    <button onclick="setMode('workplace',this)">สถานประกอบการ</button>
+  </div>
+
+  <div id="stats"></div>
+
+  <div id="mapwrap">
+    <svg id="map" viewBox="0 0 560 700" style="width:100%;max-width:560px;display:block;margin:0 auto;background:#0a0a0a;"></svg>
+    <div id="tooltip"></div>
+  </div>
+
+  <div id="legend"></div>
+</div>
+
+<script>
+const data = {
+  "กรุงเทพมหานคร":{insured:6292626,m33:4148922,workplace:163145},
+  "ชลบุรี":{insured:1450531,m33:821938,workplace:28272},
+  "สมุทรปราการ":{insured:1212151,m33:777897,workplace:28085},
+  "นครราชสีมา":{insured:1025546,m33:258306,workplace:10439},
+  "ปทุมธานี":{insured:897608,m33:469336,workplace:21240},
+  "นนทบุรี":{insured:768056,m33:382973,workplace:23116},
+  "สงขลา":{insured:731760,m33:197721,workplace:9911},
+  "ระยอง":{insured:720816,m33:485469,workplace:11383},
+  "สมุทรสาคร":{insured:694698,m33:488992,workplace:13117},
+  "พระนครศรีอยุธยา":{insured:579004,m33:316189,workplace:7244},
+  "นครปฐม":{insured:554091,m33:261631,workplace:10492},
+  "ฉะเชิงเทรา":{insured:477965,m33:248266,workplace:5876},
+  "เชียงใหม่":{insured:474164,m33:250135,workplace:20475},
+  "ราชบุรี":{insured:376448,m33:132111,workplace:4989},
+  "เพชรบูรณ์":{insured:351051,m33:42152,workplace:2609},
+  "สระบุรี":{insured:346108,m33:165725,workplace:5153},
+  "นราธิวาส":{insured:327083,m33:22273,workplace:1594},
+  "กาญจนบุรี":{insured:325490,m33:72141,workplace:3394},
+  "สุพรรณบุรี":{insured:305185,m33:52127,workplace:3896},
+  "ลพบุรี":{insured:298958,m33:77942,workplace:2791},
+  "ปัตตานี":{insured:290622,m33:24599,workplace:1765},
+  "ปราจีนบุรี":{insured:281922,m33:148756,workplace:3142},
+  "ภูเก็ต":{insured:260988,m33:184530,workplace:14379},
+  "ขอนแก่น":{insured:249746,m33:139305,workplace:7160},
+  "ยะลา":{insured:241046,m33:24175,workplace:1660},
+  "ประจวบคีรีขันธ์":{insured:234837,m33:62037,workplace:3921},
+  "สุราษฎร์ธานี":{insured:220641,m33:130030,workplace:9366},
+  "เพชรบุรี":{insured:204775,m33:68626,workplace:2805},
+  "ตาก":{insured:194611,m33:37649,workplace:2544},
+  "นครศรีธรรมราช":{insured:189011,m33:69079,workplace:4875},
+  "เชียงราย":{insured:166200,m33:74752,workplace:6961},
+  "อุดรธานี":{insured:165549,m33:65322,workplace:4700},
+  "อุบลราชธานี":{insured:159421,m33:77461,workplace:4557},
+  "ลำพูน":{insured:152309,m33:81906,workplace:3324},
+  "พิษณุโลก":{insured:149897,m33:64985,workplace:3759},
+  "นครสวรรค์":{insured:146766,m33:57467,workplace:3888},
+  "ลำปาง":{insured:129649,m33:50337,workplace:3393},
+  "สุรินทร์":{insured:127996,m33:43806,workplace:2810},
+  "บุรีรัมย์":{insured:125839,m33:47155,workplace:2917},
+  "ศรีสะเกษ":{insured:118517,m33:34157,workplace:2454},
+  "สกลนคร":{insured:109965,m33:36993,workplace:2621},
+  "อ่างทอง":{insured:103746,m33:14578,workplace:1282},
+  "ชัยภูมิ":{insured:102956,m33:32979,workplace:2263},
+  "ตรัง":{insured:102862,m33:43534,workplace:2852},
+  "ร้อยเอ็ด":{insured:101328,m33:39368,workplace:2876},
+  "นครนายก":{insured:99426,m33:25683,workplace:1404},
+  "กระบี่":{insured:98077,m33:48845,workplace:3448},
+  "พะเยา":{insured:92164,m33:18783,workplace:1722},
+  "กำแพงเพชร":{insured:90705,m33:32962,workplace:2310},
+  "สิงห์บุรี":{insured:86046,m33:19994,workplace:1020},
+  "กาฬสินธุ์":{insured:85883,m33:27651,workplace:1798},
+  "จันทบุรี":{insured:85525,m33:35693,workplace:3537},
+  "พัทลุง":{insured:84405,m33:20615,workplace:1661},
+  "พิจิตร":{insured:81709,m33:22846,workplace:1689},
+  "ชุมพร":{insured:81496,m33:35009,workplace:2321},
+  "สระแก้ว":{insured:81141,m33:22889,workplace:1603},
+  "สมุทรสงคราม":{insured:80096,m33:21206,workplace:1526},
+  "มหาสารคาม":{insured:80061,m33:31635,workplace:2167},
+  "เลย":{insured:78640,m33:23356,workplace:1836},
+  "อุตรดิตถ์":{insured:73222,m33:20190,workplace:1618},
+  "แพร่":{insured:71716,m33:18621,workplace:1815},
+  "สุโขทัย":{insured:68305,m33:18745,workplace:1612},
+  "น่าน":{insured:63482,m33:16786,workplace:1806},
+  "พังงา":{insured:63054,m33:25685,workplace:1553},
+  "นครพนม":{insured:62153,m33:20787,workplace:1491},
+  "มุกดาหาร":{insured:58172,m33:15351,workplace:1395},
+  "ยโสธร":{insured:57231,m33:15114,workplace:1102},
+  "หนองคาย":{insured:55578,m33:17418,workplace:1650},
+  "ชัยนาท":{insured:51560,m33:18776,workplace:1115},
+  "หนองบัวลำภู":{insured:50767,m33:15803,workplace:972},
+  "ระนอง":{insured:49969,m33:25091,workplace:2263},
+  "สตูล":{insured:49704,m33:13403,workplace:942},
+  "อำนาจเจริญ":{insured:49413,m33:10717,workplace:844},
+  "ตราด":{insured:48199,m33:15960,workplace:1378},
+  "อุทัยธานี":{insured:47686,m33:11836,workplace:916},
+  "บึงกาฬ":{insured:38962,m33:10038,workplace:734},
+  "แม่ฮ่องสอน":{insured:31717,m33:8037,workplace:1014}
+};
+
+let mode='insured';
+function getVal(d,m){return m==='insured'?d.insured:m==='m33'?d.m33:d.workplace;}
+
+const stops=['#1a1208','#2e1e08','#412809','#5a380a','#7a4e0c','#9e6a10','#c98518','#ef9f27','#f5bc5e'];
+
+function getColor(val,mn,mx){
+  if(!val) return '#1a1a1a';
+  const lMn=Math.log(mn+1),lMx=Math.log(mx+1);
+  const t=(Math.log(val+1)-lMn)/(lMx-lMn);
+  const idx=Math.min(Math.floor(t*(stops.length-1)),stops.length-2);
+  const f=t*(stops.length-1)-idx;
+  return lerpColor(stops[idx],stops[idx+1],f);
+}
+
+function lerpColor(a,b,t){
+  const ah=parseInt(a.slice(1),16),bh=parseInt(b.slice(1),16);
+  const ar=(ah>>16)&255,ag=(ah>>8)&255,ab=ah&255;
+  const br=(bh>>16)&255,bg=(bh>>8)&255,bb=bh&255;
+  const r=Math.round(ar+(br-ar)*t).toString(16).padStart(2,'0');
+  const g=Math.round(ag+(bg-ag)*t).toString(16).padStart(2,'0');
+  const bl=Math.round(ab+(bb-ab)*t).toString(16).padStart(2,'0');
+  return '#'+r+g+bl;
+}
+
+function fmt(n){return n?n.toLocaleString('th-TH'):'-';}
+
+function updateStats(){
+  const vals=Object.values(data).map(d=>getVal(d,mode));
+  const total=vals.reduce((a,b)=>a+b,0);
+  const mx=Math.max(...vals);
+  const mxProv=Object.keys(data).find(k=>getVal(data[k],mode)===mx);
+  document.getElementById('stats').innerHTML=`
+    <div class="sc"><div class="lbl">รวมทั้งประเทศ</div><div class="val">${fmt(total)}</div></div>
+    <div class="sc"><div class="lbl">จังหวัดสูงสุด</div><div class="val" style="font-size:14px;">${mxProv}</div></div>
+    <div class="sc"><div class="lbl">จำนวนสูงสุด</div><div class="val">${fmt(mx)}</div></div>
+  `;
+}
+
+function updateLegend(){
+  let html='<span>น้อย</span>';
+  stops.forEach(c=>{html+=`<div style="width:26px;height:13px;background:${c};border-radius:2px;border:0.5px solid #1a1a1a;"></div>`;});
+  html+='<span>มาก</span>';
+  document.getElementById('legend').innerHTML=html;
+}
+
+function setMode(m,btn){
+  mode=m;
+  document.querySelectorAll('#controls button').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  updateMap(); updateStats(); updateLegend();
+}
+
+const provinces=[
+  {name:"กรุงเทพมหานคร",path:"M272,378 L278,372 L285,370 L290,374 L288,382 L282,388 L274,386 Z"},
+  {name:"นนทบุรี",path:"M262,366 L268,360 L275,362 L278,372 L272,378 L265,375 Z"},
+  {name:"ปทุมธานี",path:"M270,356 L278,350 L284,354 L285,362 L278,372 L268,360 L270,356 Z"},
+  {name:"สมุทรปราการ",path:"M284,384 L292,380 L298,384 L296,392 L288,394 L284,388 Z"},
+  {name:"นครปฐม",path:"M248,384 L256,378 L264,382 L264,392 L256,396 L248,392 Z"},
+  {name:"สมุทรสาคร",path:"M250,394 L258,390 L264,394 L262,402 L254,404 L250,400 Z"},
+  {name:"สมุทรสงคราม",path:"M244,402 L250,398 L256,402 L254,410 L246,412 Z"},
+  {name:"พระนครศรีอยุธยา",path:"M278,356 L288,350 L296,354 L296,364 L288,370 L280,366 Z"},
+  {name:"สระบุรี",path:"M292,346 L302,340 L310,344 L310,356 L302,360 L294,356 Z"},
+  {name:"อ่างทอง",path:"M264,356 L270,350 L278,352 L278,360 L270,364 Z"},
+  {name:"สิงห์บุรี",path:"M258,344 L266,340 L272,344 L272,354 L264,356 L258,352 Z"},
+  {name:"ชัยนาท",path:"M248,336 L256,330 L264,334 L264,344 L256,346 L248,342 Z"},
+  {name:"ลพบุรี",path:"M276,332 L286,326 L294,330 L294,342 L286,346 L276,340 Z"},
+  {name:"นครนายก",path:"M306,356 L314,350 L320,354 L320,364 L312,368 L306,364 Z"},
+  {name:"ปราจีนบุรี",path:"M318,348 L328,342 L336,346 L334,358 L326,362 L318,358 Z"},
+  {name:"สระแก้ว",path:"M328,360 L338,354 L346,358 L344,370 L336,374 L328,370 Z"},
+  {name:"ฉะเชิงเทรา",path:"M314,368 L322,362 L330,366 L328,378 L320,382 L314,376 Z"},
+  {name:"ชลบุรี",path:"M308,380 L318,374 L326,378 L324,390 L316,394 L308,390 Z"},
+  {name:"ระยอง",path:"M322,392 L332,386 L340,390 L338,402 L330,406 L322,402 Z"},
+  {name:"จันทบุรี",path:"M338,402 L348,396 L356,400 L354,412 L346,416 L338,412 Z"},
+  {name:"ตราด",path:"M354,410 L362,404 L368,408 L366,418 L358,420 L354,416 Z"},
+  {name:"นครราชสีมา",path:"M300,316 L318,308 L332,314 L332,336 L316,344 L300,336 Z"},
+  {name:"ชัยภูมิ",path:"M278,304 L292,298 L302,304 L300,320 L286,326 L278,318 Z"},
+  {name:"บุรีรัมย์",path:"M318,336 L332,330 L342,336 L340,350 L326,356 L318,348 Z"},
+  {name:"สุรินทร์",path:"M336,344 L350,338 L360,344 L358,358 L344,364 L336,356 Z"},
+  {name:"ศรีสะเกษ",path:"M352,344 L366,338 L376,344 L374,358 L360,364 L352,356 Z"},
+  {name:"อุบลราชธานี",path:"M370,340 L386,332 L398,340 L396,356 L380,364 L370,354 Z"},
+  {name:"ยโสธร",path:"M360,326 L372,320 L382,326 L380,340 L366,346 L358,338 Z"},
+  {name:"อำนาจเจริญ",path:"M374,316 L384,310 L392,316 L390,328 L378,334 L372,326 Z"},
+  {name:"มุกดาหาร",path:"M382,300 L394,294 L402,300 L400,314 L386,320 L380,312 Z"},
+  {name:"นครพนม",path:"M386,280 L398,274 L406,280 L404,294 L390,300 L384,292 Z"},
+  {name:"สกลนคร",path:"M368,274 L382,266 L392,272 L390,286 L376,294 L366,286 Z"},
+  {name:"กาฬสินธุ์",path:"M352,290 L364,284 L374,290 L372,304 L358,310 L350,302 Z"},
+  {name:"มหาสารคาม",path:"M336,298 L348,292 L358,298 L356,312 L342,318 L334,310 Z"},
+  {name:"ร้อยเอ็ด",path:"M350,310 L362,304 L372,310 L370,324 L356,330 L348,322 Z"},
+  {name:"ขอนแก่น",path:"M316,280 L330,272 L342,278 L340,294 L326,302 L314,294 Z"},
+  {name:"อุดรธานี",path:"M312,256 L328,248 L340,254 L338,270 L322,278 L310,270 Z"},
+  {name:"หนองบัวลำภู",path:"M296,264 L308,258 L318,264 L316,278 L302,284 L294,276 Z"},
+  {name:"เลย",path:"M282,264 L294,256 L304,262 L302,278 L288,284 L280,276 Z"},
+  {name:"หนองคาย",path:"M316,240 L330,234 L342,240 L340,254 L326,260 L314,252 Z"},
+  {name:"บึงกาฬ",path:"M336,232 L350,226 L360,232 L358,246 L344,252 L334,244 Z"},
+  {name:"อุทัยธานี",path:"M238,318 L248,312 L258,318 L256,330 L244,336 L236,328 Z"},
+  {name:"นครสวรรค์",path:"M246,300 L260,292 L270,298 L268,312 L254,320 L244,312 Z"},
+  {name:"กำแพงเพชร",path:"M228,290 L242,282 L252,288 L250,302 L236,310 L226,302 Z"},
+  {name:"พิจิตร",path:"M244,280 L256,274 L266,280 L264,294 L250,300 L242,292 Z"},
+  {name:"พิษณุโลก",path:"M254,260 L268,252 L278,258 L276,274 L262,280 L252,272 Z"},
+  {name:"สุโขทัย",path:"M238,252 L250,246 L260,252 L258,266 L244,272 L236,264 Z"},
+  {name:"เพชรบูรณ์",path:"M266,276 L280,268 L290,274 L288,290 L274,296 L264,288 Z"},
+  {name:"อุตรดิตถ์",path:"M254,240 L266,234 L276,240 L274,254 L260,260 L252,252 Z"},
+  {name:"แพร่",path:"M270,238 L282,232 L292,238 L290,252 L276,258 L268,250 Z"},
+  {name:"น่าน",path:"M290,230 L304,222 L314,228 L312,244 L298,250 L288,242 Z"},
+  {name:"พะเยา",path:"M278,216 L290,210 L300,216 L298,230 L284,236 L276,228 Z"},
+  {name:"เชียงราย",path:"M278,192 L298,182 L312,190 L310,210 L292,218 L276,210 Z"},
+  {name:"ลำปาง",path:"M250,224 L264,216 L276,222 L274,238 L260,246 L248,238 Z"},
+  {name:"ลำพูน",path:"M240,238 L252,232 L262,238 L260,252 L246,258 L238,250 Z"},
+  {name:"เชียงใหม่",path:"M212,210 L236,196 L256,204 L254,228 L234,242 L210,230 Z"},
+  {name:"แม่ฮ่องสอน",path:"M190,208 L212,196 L222,204 L220,228 L204,238 L188,228 Z"},
+  {name:"ตาก",path:"M208,258 L222,248 L234,256 L232,276 L218,284 L206,274 Z"},
+  {name:"กาญจนบุรี",path:"M218,354 L234,342 L248,350 L246,372 L230,382 L216,370 Z"},
+  {name:"สุพรรณบุรี",path:"M244,360 L256,352 L266,358 L264,374 L250,382 L242,372 Z"},
+  {name:"ราชบุรี",path:"M232,382 L244,374 L254,382 L252,396 L238,404 L230,394 Z"},
+  {name:"เพชรบุรี",path:"M228,400 L242,392 L252,400 L248,416 L234,424 L226,414 Z"},
+  {name:"ประจวบคีรีขันธ์",path:"M222,418 L232,410 L242,416 L238,436 L224,444 L218,434 Z"},
+  {name:"ชุมพร",path:"M232,456 L244,448 L252,454 L248,470 L234,476 L228,466 Z"},
+  {name:"สุราษฎร์ธานี",path:"M240,474 L256,464 L268,470 L264,490 L248,498 L236,490 Z"},
+  {name:"นครศรีธรรมราช",path:"M248,500 L264,492 L274,498 L270,516 L254,524 L244,516 Z"},
+  {name:"พัทลุง",path:"M254,522 L266,516 L274,522 L270,536 L256,542 L248,534 Z"},
+  {name:"กระบี่",path:"M232,506 L244,498 L254,504 L250,520 L236,526 L228,518 Z"},
+  {name:"ตรัง",path:"M244,534 L256,528 L264,534 L260,548 L246,554 L240,546 Z"},
+  {name:"สตูล",path:"M240,552 L252,546 L260,552 L256,566 L242,570 L236,562 Z"},
+  {name:"พังงา",path:"M218,492 L230,484 L240,490 L236,506 L222,512 L216,504 Z"},
+  {name:"ระนอง",path:"M218,468 L228,460 L238,466 L234,482 L220,488 L214,480 Z"},
+  {name:"ภูเก็ต",path:"M216,514 L224,508 L232,514 L228,526 L216,530 L212,522 Z"},
+  {name:"สงขลา",path:"M268,538 L282,530 L292,536 L288,556 L272,562 L264,554 Z"},
+  {name:"ปัตตานี",path:"M286,556 L298,550 L306,556 L302,568 L288,572 L280,564 Z"},
+  {name:"ยะลา",path:"M280,570 L294,564 L304,570 L300,584 L284,590 L276,580 Z"},
+  {name:"นราธิวาส",path:"M296,572 L310,566 L318,572 L314,586 L298,590 L290,580 Z"}
+];
+
+function updateMap(){
+  const svg=document.getElementById('map');
+  const vals=Object.values(data).map(d=>getVal(d,mode)).filter(Boolean);
+  const mn=Math.min(...vals),mx=Math.max(...vals);
+  svg.innerHTML='';
+  provinces.forEach(p=>{
+    const d=data[p.name];
+    const val=d?getVal(d,mode):0;
+    const fill=getColor(val,mn,mx);
+    const el=document.createElementNS('http://www.w3.org/2000/svg','path');
+    el.setAttribute('d',p.path);
+    el.setAttribute('fill',fill);
+    el.setAttribute('stroke','#0a0a0a');
+    el.setAttribute('stroke-width','1.5');
+    el.addEventListener('mousemove',e=>{
+      const tt=document.getElementById('tooltip');
+      const cr=svg.parentElement.getBoundingClientRect();
+      tt.style.display='block';
+      tt.style.left=(e.clientX-cr.left+14)+'px';
+      tt.style.top=(e.clientY-cr.top-10)+'px';
+      const pd=data[p.name]||{};
+      tt.innerHTML=`<div class="t-name">${p.name}</div>
+        <div class="t-row"><span>ผู้ประกันตนรวม</span><span class="t-val">${fmt(pd.insured)}</span></div>
+        <div class="t-row"><span>มาตรา 33</span><span class="t-val">${fmt(pd.m33)}</span></div>
+        <div class="t-row"><span>สถานประกอบการ</span><span class="t-val">${fmt(pd.workplace)}</span></div>`;
+    });
+    el.addEventListener('mouseleave',()=>{document.getElementById('tooltip').style.display='none';});
+    svg.appendChild(el);
+  });
+}
+
+updateMap(); updateStats(); updateLegend();
+</script>
